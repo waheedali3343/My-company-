@@ -1,0 +1,318 @@
+# My-company-
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WAHEED TRADER</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#07111f;color:#eef6ff;font-family:Arial,sans-serif}
+header{padding:20px;background:#0d1c2e;border-bottom:1px solid #20364d}
+.brand{font-size:23px;font-weight:bold;color:#42d9e8}
+.sub{font-size:11px;letter-spacing:3px;color:#9aafc4;margin-top:5px}
+main{max-width:850px;margin:auto;padding:18px}
+.card{background:#102238;border:1px solid #25425d;border-radius:15px;padding:18px;margin:14px 0}
+h2{font-size:20px;margin-top:5px}
+input,button{width:100%;padding:13px;margin:7px 0;border-radius:9px;border:1px solid #35516c;font-size:15px}
+input{background:#091827;color:white}
+button{background:#13b9c5;color:#03131c;font-weight:bold;border:0;cursor:pointer}
+button.secondary{background:#203b54;color:white}
+button:disabled{opacity:.5}
+small,.muted{color:#a8bdcf}
+nav{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
+nav button{width:auto;flex:1;min-width:90px}
+.plan{border:1px solid #2b526d;border-radius:12px;padding:15px;margin:12px 0;background:#0b1a2a}
+.price{font-size:25px;color:#49e2b0;font-weight:bold;margin:10px 0}
+.status{color:#ffd477;font-weight:bold}
+.hidden{display:none}
+#message{padding:10px;color:#55e4b5;white-space:pre-wrap}
+</style>
+</head>
+<body>
+
+<header>
+ <div class="brand">WAHEED TRADER</div>
+ <div class="sub">TRADE • INVEST • EARN</div>
+</header>
+
+<main>
+ <div id="message"></div>
+
+ <!-- LOGIN / REGISTER -->
+ <section id="auth" class="card">
+  <h2>Welcome</h2>
+  <p class="muted">Apna account banayein ya login karein.</p>
+  <input id="email" type="email" placeholder="Email address">
+  <input id="password" type="password" placeholder="Password">
+  <input id="username" placeholder="Your name (registration ke liye)">
+  <input id="phone" placeholder="Mobile number (registration ke liye)">
+  <button onclick="register()">Create Account</button>
+  <button class="secondary" onclick="login()">Login</button>
+ </section>
+
+ <!-- DASHBOARD -->
+ <section id="dashboard" class="hidden">
+  <div class="card">
+   <h2>Dashboard</h2>
+   <p>Welcome, <span id="userEmail"></span></p>
+   <p class="muted">Your requests and participation status</p>
+   <button class="secondary" onclick="logout()">Logout</button>
+  </div>
+
+  <nav>
+   <button onclick="showTab('plans')">Plans</button>
+   <button onclick="showTab('deposit')">Deposit</button>
+   <button onclick="showTab('requests')">My Requests</button>
+  </nav>
+
+  <section id="plans" class="card">
+   <h2>Available Business Plans</h2>
+   <p class="muted">Plan ki amount aur terms neeche dekhein.</p>
+   <div id="planList">Loading plans...</div>
+  </section>
+
+  <section id="deposit" class="card hidden">
+   <h2>Deposit Request</h2>
+   <p>Payment method: <b>Easypaisa</b></p>
+   <div class="price">03178560490</div>
+   <button class="secondary" onclick="copyNumber()">Copy Easypaisa Number</button>
+   <input id="depositAmount" type="number" min="1" placeholder="Deposit amount (Rs)">
+   <input id="transactionId" placeholder="Transaction ID (if available)">
+   <label class="muted">Payment screenshot select karein:</label>
+   <input id="proof" type="file" accept="image/*">
+   <button onclick="submitDeposit()">Submit Deposit Request</button>
+   <p class="muted">Screenshot aur payment verify hone tak request Pending rahegi. Wallet automatically credit nahi hoga.</p>
+   <a href="https://wa.me/923178560490" target="_blank" style="color:#50dfb0">WhatsApp par contact karein</a>
+  </section>
+
+  <section id="requests" class="card hidden">
+   <h2>My Plan Requests</h2>
+   <div id="myRequests">Loading...</div>
+  </section>
+ </section>
+
+ <div class="card">
+  <h3>Important Information</h3>
+  <p class="muted">WAHEED TRADER mein participation actual business profit-sharing agreement ke tehat hogi. Profit guaranteed nahi hai. Business loss ka risk bhi ho sakta hai. Har plan ki written terms aur risks samajh kar hi request bhejein.</p>
+  <p class="muted">Deposit ya plan request admin ki verification aur approval ke baad hi active hogi.</p>
+ </div>
+</main>
+
+<script>
+/* APNI SUPABASE DETAILS YAHAN PASTE KAREIN */
+const SUPABASE_URL = "PASTE_YOUR_SUPABASE_PROJECT_URL";
+const SUPABASE_KEY = "PASTE_YOUR_SUPABASE_PUBLISHABLE_KEY";
+
+/* Supabase Storage bucket ka naam */
+const BUCKET = "deposit-proofs";
+
+const client = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+let currentUser = null;
+
+function msg(text){
+ document.getElementById("message").textContent = text;
+}
+function configured(){
+ if(SUPABASE_URL.includes("PASTE_") || SUPABASE_KEY.includes("PASTE_")){
+  msg("Pehle Supabase URL aur publishable key code mein paste karein.");
+  return false;
+ }
+ return true;
+}
+function showTab(id){
+ ["plans","deposit","requests"].forEach(x=>
+  document.getElementById(x).classList.add("hidden")
+ );
+ document.getElementById(id).classList.remove("hidden");
+ if(id==="plans") loadPlans();
+ if(id==="requests") loadRequests();
+}
+
+async function register(){
+ if(!configured())return;
+ const email=document.getElementById("email").value.trim();
+ const password=document.getElementById("password").value;
+ const username=document.getElementById("username").value.trim();
+ const phone=document.getElementById("phone").value.trim();
+
+ if(!email || password.length<6 || !username){
+  msg("Email, name aur kam az kam 6 characters ka password likhein.");
+  return;
+ }
+ const {data,error}=await client.auth.signUp({
+  email,password,
+  options:{data:{username,phone}}
+ });
+ if(error){msg(error.message);return;}
+ msg("Registration request ho gayi. Agar email confirmation on hai to email verify karein, phir login karein.");
+}
+
+async function login(){
+ if(!configured())return;
+ const email=document.getElementById("email").value.trim();
+ const password=document.getElementById("password").value;
+ const {data,error}=await client.auth.signInWithPassword({email,password});
+ if(error){msg(error.message);return;}
+ currentUser=data.user;
+ await openDashboard();
+}
+
+async function openDashboard(){
+ document.getElementById("auth").classList.add("hidden");
+ document.getElementById("dashboard").classList.remove("hidden");
+ document.getElementById("userEmail").textContent=currentUser.email||"User";
+ showTab("plans");
+}
+
+async function logout(){
+ await client.auth.signOut();
+ currentUser=null;
+ document.getElementById("dashboard").classList.add("hidden");
+ document.getElementById("auth").classList.remove("hidden");
+ msg("Logout ho gaya.");
+}
+
+async function loadPlans(){
+ const box=document.getElementById("planList");
+ box.textContent="Loading plans...";
+ const {data,error}=await client.from("plans")
+  .select("id,title,price,duration_days,description,active")
+  .eq("active",true).order("id");
+
+ if(error){box.textContent="Plans load nahi hue: "+error.message;return;}
+ if(!data || data.length===0){
+  box.textContent="Abhi koi active plan available nahi. Admin Supabase mein plans add kare.";
+  return;
+ }
+ box.innerHTML="";
+ data.forEach(p=>{
+  const div=document.createElement("div");
+  div.className="plan";
+  const title=document.createElement("h3");
+  title.textContent=p.title;
+  const price=document.createElement("div");
+  price.className="price";
+  price.textContent="Rs "+Number(p.price).toLocaleString("en-PK");
+  const duration=document.createElement("p");
+  duration.textContent="Duration: "+p.duration_days+" days";
+  const desc=document.createElement("p");
+  desc.className="muted";
+  desc.textContent=p.description||"Terms admin se confirm karein.";
+  const btn=document.createElement("button");
+  btn.textContent="Apply for this Plan";
+  btn.onclick=()=>applyPlan(p.id,p.title);
+  div.append(title,price,duration,desc,btn);
+  box.appendChild(div);
+ });
+}
+
+async function applyPlan(planId,planTitle){
+ if(!currentUser){msg("Pehle login karein.");return;}
+ const agreed=confirm(
+  planTitle+" ke liye request bhejein?\n\nPehle plan ki written terms, risk aur profit-sharing agreement samajhna zaroori hai. Profit guaranteed nahi."
+ );
+ if(!agreed)return;
+
+ const {error}=await client.from("user_plans").insert({
+  user_id:currentUser.id,
+  plan_id:planId,
+  status:"pending"
+ });
+ if(error){
+  msg("Request submit nahi hui: "+error.message+
+  "\nDatabase mein pending status aur INSERT policy check karni hogi.");
+  return;
+ }
+ msg("Plan request submit ho gayi. Admin verification tak Pending rahegi.");
+}
+
+async function submitDeposit(){
+ if(!currentUser){msg("Pehle login karein.");return;}
+ const amount=Number(document.getElementById("depositAmount").value);
+ const tx=document.getElementById("transactionId").value.trim();
+ const file=document.getElementById("proof").files[0];
+
+ if(!amount || amount<=0 || !file){
+  msg("Sahi amount aur payment screenshot select karein.");
+  return;
+ }
+ if(!file.type.startsWith("image/") || file.size>5*1024*1024){
+  msg("Sirf image file, maximum 5 MB.");
+  return;
+ }
+
+ msg("Screenshot upload ho raha hai...");
+ const ext=file.name.split(".").pop().toLowerCase();
+ const path=currentUser.id+"/"+Date.now()+"."+ext;
+
+ const {data:upload,error:uploadError}=await client.storage
+  .from(BUCKET).upload(path,file,{upsert:false,contentType:file.type});
+
+ if(uploadError){msg("Screenshot upload error: "+uploadError.message);return;}
+
+ const {error}=await client.from("deposit_requests").insert({
+  user_id:currentUser.id,
+  amount:amount,
+  payment_method:"Easypaisa",
+  transaction_id:tx||null,
+  screenshot_path:upload.path,
+  status:"pending"
+ });
+
+ if(error){
+  msg("Deposit request save nahi hui: "+error.message+
+  "\nAdmin se screenshot aur database policy check karwayein.");
+  return;
+ }
+ msg("Deposit request submit ho gayi. Admin payment verify karega. Abhi balance credit nahi hua.");
+ document.getElementById("depositAmount").value="";
+ document.getElementById("transactionId").value="";
+ document.getElementById("proof").value="";
+}
+
+async function loadRequests(){
+ const box=document.getElementById("myRequests");
+ box.textContent="Loading...";
+ const {data,error}=await client.from("user_plans")
+  .select("id,status,start_date,expiry_date,plans(title,price,duration_days)")
+  .eq("user_id",currentUser.id).order("id",{ascending:false});
+
+ if(error){box.textContent="Requests load nahi huin: "+error.message;return;}
+ if(!data || data.length===0){box.textContent="Abhi koi plan request nahi.";return;}
+ box.innerHTML="";
+ data.forEach(r=>{
+  const div=document.createElement("div");
+  div.className="plan";
+  const plan=r.plans;
+  const name=document.createElement("b");
+  name.textContent=plan?plan.title:"Plan";
+  const status=document.createElement("p");
+  status.className="status";
+  status.textContent="Status: "+r.status.toUpperCase();
+  const amount=document.createElement("p");
+  amount.textContent=plan?"Amount: Rs "+Number(plan.price).toLocaleString("en-PK"):"";
+  div.append(name,amount,status);
+  box.appendChild(div);
+ });
+}
+
+function copyNumber(){
+ navigator.clipboard.writeText("03178560490")
+ .then(()=>msg("Easypaisa number copy ho gaya."))
+ .catch(()=>msg("Number: 03178560490"));
+}
+
+async function checkSession(){
+ if(!configured())return;
+ const {data}=await client.auth.getSession();
+ if(data.session){
+  currentUser=data.session.user;
+  await openDashboard();
+ }
+}
+checkSession();
+</script>
+</body>
+</html>
